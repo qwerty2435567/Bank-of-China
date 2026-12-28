@@ -1,0 +1,1630 @@
+<!DOCTYPE html>
+<html lang="en"><head><style>@layer robin-canvas-defaults{:where(canvas,button,button *,[role="button"],[role="button"] *,[role="slider"],[role="slider"] *,[role="switch"],[role="switch"] *,[role="tab"],[role="tab"] *,input[type="button"],input[type="submit"],input[type="reset"]){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}:where(button,[role="button"],input[type="button"],input[type="submit"],input[type="reset"]){touch-action:manipulation}input:not([type="button"]):not([type="submit"]):not([type="reset"]),textarea,[contenteditable]:not([contenteditable="false"]),[contenteditable]:not([contenteditable="false"]) *{-webkit-user-select:auto;user-select:auto;-webkit-touch-callout:default}}</style><script>(function(){
+function slug(s){
+  try{return s.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu,'').replace(/\s+/g,'-');}
+  catch(e){return s.trim().toLowerCase().replace(/[^a-z0-9\s_-]/g,'').replace(/\s+/g,'-');}
+}
+function findHashTarget(hash){
+  if(!hash||hash==='#')return null;
+  var raw=hash.charAt(0)==='#'?hash.slice(1):hash;
+  var dec=raw;
+  try{dec=decodeURIComponent(raw);}catch(e){}
+  var el=document.getElementById(raw)||document.getElementById(dec);
+  if(el)return el;
+  try{
+    if(typeof CSS!=='undefined'&&CSS.escape){
+      el=document.querySelector('[name="'+CSS.escape(raw)+'"]')||
+         document.querySelector('[name="'+CSS.escape(dec)+'"]');
+    }else{
+      var named=document.getElementsByName(raw);
+      if(named&&named.length>0)return named[0];
+    }
+  }catch(e){}
+  if(el)return el;
+  var targetSlug=slug(dec);
+  if(targetSlug){
+    var headings=document.querySelectorAll('h1,h2,h3,h4,h5,h6');
+    for(var i=0;i<headings.length;i++){
+      if(slug(headings[i].textContent||'')===targetSlug)return headings[i];
+    }
+  }
+  return null;
+}
+function getInPageHash(a,href){
+  if(href.charAt(0)==='#')return href;
+  try{
+    var u=new URL(href,window.location.href);
+    if(u.hash&&u.origin===window.location.origin&&u.pathname===window.location.pathname){
+      return u.hash;
+    }
+  }catch(e){}
+  return null;
+}
+function findAnchor(target){
+  var el=target instanceof Element?target:(target&&target.parentElement?target.parentElement:null);
+  return el&&typeof el.closest==='function'?el.closest('a'):null;
+}
+function configureAnchor(a){
+  var href=a.getAttribute('href');
+  if(!href||href.trim().toLowerCase().indexOf('javascript:')===0||a.hasAttribute('download'))return;
+  if(getInPageHash(a,href)!==null)return;
+  var t=a.getAttribute('target');
+  if(!t||t.toLowerCase()!=='_blank'){a.setAttribute('target','_blank');}
+  if(!a.getAttribute('rel')){a.setAttribute('rel','noopener noreferrer');}
+}
+function configureAllAnchors(){
+  var anchors=document.querySelectorAll('a[href]');
+  for(var i=0;i<anchors.length;i++){configureAnchor(anchors[i]);}
+}
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',configureAllAnchors,{once:true});
+}else{
+  configureAllAnchors();
+}
+document.addEventListener('click',function(event){
+  var a=findAnchor(event.target);
+  if(a)configureAnchor(a);
+},{capture:true});
+document.addEventListener('click',function(event){
+  if(event.defaultPrevented)return;
+  var a=findAnchor(event.target);
+  if(!a)return;
+  var href=a.getAttribute('href');
+  if(!href||href.trim().toLowerCase().indexOf('javascript:')===0||a.hasAttribute('download'))return;
+  var hash=getInPageHash(a,href);
+  if(hash===null)return;
+  event.preventDefault();
+  if(hash==='#'){window.scrollTo({top:0,behavior:'smooth'});return;}
+  var targetEl=findHashTarget(hash);
+  if(targetEl){targetEl.scrollIntoView({behavior:'smooth',block:'start'});}
+});
+})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NEON MONEY OS">
+  <title>NEON MONEY OS — Local Vault</title>
+
+  <!-- Chart.js for the Savings Over Weeks Graph -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+
+  <style>
+    :root {
+      --bg-dark: #050612;
+      --bg-panel: rgba(13, 17, 40, 0.84);
+      --bg-card: rgba(19, 25, 58, 0.82);
+      --border-glow: rgba(0, 212, 255, 0.3);
+      --neon-blue: #00d4ff;
+      --neon-purple: #a855f7;
+      --neon-pink: #ff2a85;
+      --neon-green: #10f5a0;
+      --danger: #ff3b6b;
+      --text-main: #f2f6ff;
+      --text-muted: #93a3c8;
+      --radius: 18px;
+      --shadow-neon: 0 0 24px rgba(0, 212, 255, 0.16), 0 0 48px rgba(168, 85, 247, 0.12);
+      --shadow-debt: 0 0 30px rgba(255, 59, 107, 0.32), 0 0 54px rgba(255, 42, 133, 0.18);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      min-height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 12% 16%, rgba(0, 212, 255, 0.15), transparent 36%),
+        radial-gradient(circle at 88% 14%, rgba(168, 85, 247, 0.18), transparent 38%),
+        radial-gradient(circle at 50% 94%, rgba(0, 120, 255, 0.12), transparent 40%),
+        var(--bg-dark);
+      color: var(--text-main);
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0, 212, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(168, 85, 247, 0.04) 1px, transparent 1px);
+      background-size: 44px 44px;
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    .hidden { display: none !important; }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: 1rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      border: none;
+      border-radius: 12px;
+      padding: 11px 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--neon-blue), var(--neon-purple));
+      color: #050712;
+      box-shadow: 0 0 18px rgba(0, 212, 255, 0.35);
+    }
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: 0 0 26px rgba(0, 212, 255, 0.5), 0 0 32px rgba(168, 85, 247, 0.35);
+    }
+
+    .btn-green {
+      background: linear-gradient(135deg, #10f5a0, #00d4ff);
+      color: #041016;
+      box-shadow: 0 0 18px rgba(16, 245, 160, 0.28);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .btn-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
+
+    .btn-danger {
+      background: rgba(255, 59, 107, 0.16);
+      color: #ff8aa5;
+      border: 1px solid rgba(255, 59, 107, 0.38);
+    }
+
+    .btn-sm {
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      border-radius: 10px;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="number"],
+    select {
+      width: 100%;
+      background: rgba(5, 8, 22, 0.88);
+      border: 1px solid rgba(148, 163, 200, 0.26);
+      border-radius: 12px;
+      padding: 11px 13px;
+      color: var(--text-main);
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--neon-blue);
+      box-shadow: 0 0 0 3px rgba(0, 212, 255, 0.18);
+    }
+
+    label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    /* AUTH SCREEN */
+    #auth-screen {
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(16px, 4vw, 32px);
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--bg-panel);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--border-glow);
+      border-radius: 26px;
+      padding: clamp(24px, 5vw, 34px) clamp(20px, 5vw, 28px);
+      box-shadow: var(--shadow-neon);
+      animation: fadeUp 0.45s ease;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-orb {
+      width: 40px;
+      height: 40px;
+      flex-shrink: 0;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--neon-blue), var(--neon-purple));
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #050712;
+      box-shadow: 0 0 20px rgba(0, 212, 255, 0.5);
+    }
+
+    .brand-title {
+      font-size: 1.32rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      background: linear-gradient(90deg, var(--neon-blue), #c084fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .auth-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: rgba(5, 8, 22, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 5px;
+      margin: 20px 0 18px;
+    }
+
+    .auth-toggle button {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 9px 10px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .auth-toggle button.active {
+      background: linear-gradient(135deg, rgba(0, 212, 255, 0.22), rgba(168, 85, 247, 0.28));
+      color: var(--text-main);
+      border: 1px solid rgba(0, 212, 255, 0.35);
+    }
+
+    .auth-subtitle {
+      color: var(--text-muted);
+      font-size: 0.92rem;
+      line-height: 1.45;
+      margin-bottom: 18px;
+    }
+
+    .form-group { margin-bottom: 15px; }
+
+    .auth-error {
+      color: #ff7a92;
+      background: rgba(255, 59, 107, 0.14);
+      border: 1px solid rgba(255, 59, 107, 0.36);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+      margin-bottom: 14px;
+    }
+
+    .auth-note {
+      margin-top: 16px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      text-align: center;
+      line-height: 1.45;
+    }
+
+    .demo-row {
+      margin-top: 12px;
+      display: flex;
+      gap: 8px;
+    }
+
+    /* MAIN APP */
+    #app-screen {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 18px 16px 68px;
+    }
+
+    header.topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px 20px;
+      background: var(--bg-panel);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-glow);
+      border-radius: 20px;
+      box-shadow: var(--shadow-neon);
+      margin-bottom: 22px;
+    }
+
+    .user-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      border: 1px solid rgba(0, 212, 255, 0.22);
+    }
+
+    .dot-live {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--neon-green);
+      box-shadow: 0 0 10px var(--neon-green);
+      animation: pulse 2s infinite;
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+      animation: fadeUp 0.4s ease;
+    }
+
+    /* VIRTUAL BANK CARD & SUMMARY */
+    .bank-layout {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 20px;
+      margin-bottom: 22px;
+    }
+
+    @media (max-width: 880px) {
+      .bank-layout { grid-template-columns: 1fr; }
+    }
+
+    .virtual-card {
+      position: relative;
+      border-radius: 22px;
+      padding: 24px;
+      background:
+        radial-gradient(circle at 85% 20%, rgba(168, 85, 247, 0.35), transparent 48%),
+        radial-gradient(circle at 12% 90%, rgba(0, 212, 255, 0.28), transparent 45%),
+        linear-gradient(135deg, #0d1233 0%, #160f36 55%, #09132c 100%);
+      border: 1px solid rgba(0, 212, 255, 0.42);
+      box-shadow: var(--shadow-neon);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 218px;
+      overflow: hidden;
+      transition: border-color 0.3s ease, box-shadow 0.3s ease, background 0.3s ease;
+    }
+
+    .virtual-card.in-debt {
+      background:
+        radial-gradient(circle at 85% 20%, rgba(255, 59, 107, 0.42), transparent 50%),
+        radial-gradient(circle at 12% 90%, rgba(255, 42, 133, 0.32), transparent 48%),
+        linear-gradient(135deg, #2b0918 0%, #1c081f 55%, #160612 100%);
+      border-color: rgba(255, 59, 107, 0.8);
+      box-shadow: var(--shadow-debt);
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .card-bank-name {
+      font-size: 0.84rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--neon-blue);
+    }
+
+    .virtual-card.in-debt .card-bank-name {
+      color: #ff809f;
+    }
+
+    .debt-badge {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: rgba(16, 245, 160, 0.16);
+      color: var(--neon-green);
+      border: 1px solid rgba(16, 245, 160, 0.45);
+    }
+
+    .debt-badge.alert {
+      background: rgba(255, 59, 107, 0.28);
+      color: #ffd1dc;
+      border-color: rgba(255, 59, 107, 0.85);
+      animation: pulse 1.4s infinite;
+    }
+
+    .card-balance-label {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      margin-top: 18px;
+    }
+
+    .card-balance {
+      font-size: 2.6rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-top: 4px;
+    }
+
+    .card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      margin-top: 18px;
+      font-size: 0.8rem;
+      color: rgba(242, 246, 255, 0.76);
+      letter-spacing: 0.08em;
+    }
+
+    .val-blue { color: var(--neon-blue); }
+    .val-purple { color: #c084fc; }
+    .val-green { color: var(--neon-green); }
+    .val-danger { color: #ff6b8f; }
+
+    /* Quick Stats & Clean Total Money Earned Card */
+    .quick-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .mini-stat {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    .mini-stat-label {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .mini-stat-val {
+      font-size: 1.48rem;
+      font-weight: 800;
+      margin-top: 4px;
+    }
+
+    .earned-clean-box {
+      background: linear-gradient(135deg, rgba(0, 212, 255, 0.1), rgba(168, 85, 247, 0.12));
+      border: 1px solid rgba(0, 212, 255, 0.3);
+      border-radius: 16px;
+      padding: 16px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .action-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .section-title {
+      font-size: 1.08rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 20px;
+      margin-bottom: 26px;
+    }
+
+    @media (max-width: 860px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .tx-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      max-height: 270px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .tx-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 12px;
+    }
+
+    .tx-meta { font-size: 0.76rem; color: var(--text-muted); margin-top: 2px; }
+
+    .chart-wrap {
+      position: relative;
+      height: 255px;
+      width: 100%;
+    }
+
+    .chart-fallback {
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      padding: 16px 8px 8px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px dashed rgba(0, 212, 255, 0.25);
+    }
+
+    .chart-bar-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      height: 100%;
+      justify-content: flex-end;
+    }
+
+    .chart-bar {
+      width: 100%;
+      min-height: 6px;
+      border-radius: 8px 8px 0 0;
+      background: linear-gradient(180deg, var(--neon-blue), var(--neon-purple));
+    }
+
+    /* Progress Bar for Purchase Goals */
+    .progress-track {
+      width: 100%;
+      height: 12px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--neon-blue), var(--neon-purple), var(--neon-blue));
+      background-size: 200% 100%;
+      animation: shimmer 3s linear infinite;
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 0 14px rgba(0, 212, 255, 0.55);
+    }
+
+    .progress-fill.complete {
+      background: linear-gradient(90deg, var(--neon-green), var(--neon-blue));
+      box-shadow: 0 0 16px rgba(16, 245, 160, 0.65);
+    }
+
+    /* PURCHASE GOALS */
+    .goals-section {
+      border: 1px solid rgba(168, 85, 247, 0.36);
+      background: linear-gradient(180deg, rgba(20, 14, 46, 0.86), rgba(10, 12, 32, 0.92));
+      border-radius: 24px;
+      padding: 24px;
+      box-shadow: 0 0 38px rgba(168, 85, 247, 0.14);
+    }
+
+    .goals-badge {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(168, 85, 247, 0.18);
+      color: #d8b4fe;
+      border: 1px solid rgba(168, 85, 247, 0.38);
+      margin-bottom: 8px;
+    }
+
+    .goals-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(285px, 1fr));
+      gap: 18px;
+      margin-top: 18px;
+    }
+
+    .goal-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(168, 85, 247, 0.28);
+      border-radius: 18px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .goal-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 28px rgba(168, 85, 247, 0.22);
+    }
+    .goal-card.goal-done {
+      border-color: rgba(16, 245, 160, 0.55);
+      box-shadow: 0 0 24px rgba(16, 245, 160, 0.18);
+    }
+
+    .goal-img-wrap {
+      position: relative;
+      height: 152px;
+      background: #0d1229;
+      overflow: hidden;
+    }
+    .goal-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .goal-status-pill {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: rgba(6, 7, 20, 0.84);
+      backdrop-filter: blur(8px);
+      color: var(--neon-blue);
+      border: 1px solid rgba(0, 212, 255, 0.35);
+    }
+    .goal-status-pill.done {
+      color: var(--neon-green);
+      border-color: rgba(16, 245, 160, 0.6);
+    }
+
+    .goal-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      flex: 1;
+    }
+    .goal-name { font-size: 1.08rem; font-weight: 700; }
+
+    .goal-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 10px;
+      border-radius: 12px;
+      text-align: center;
+    }
+    .goal-stat-label { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; }
+    .goal-stat-val { font-size: 0.96rem; font-weight: 700; margin-top: 2px; }
+
+    .goal-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 4px;
+    }
+
+    /* MODAL */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 4, 14, 0.78);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: #0e1330;
+      border: 1px solid var(--border-glow);
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: var(--shadow-neon);
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      z-index: 200;
+      background: rgba(14, 19, 48, 0.96);
+      border: 1px solid rgba(0, 212, 255, 0.45);
+      color: var(--text-main);
+      padding: 12px 16px;
+      border-radius: 14px;
+      font-size: 0.9rem;
+      box-shadow: var(--shadow-neon);
+      animation: fadeUp 0.25s ease;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes shimmer {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 200% 50%; }
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+  </style>
+</head>
+<body>
+  <!-- AUTH SCREEN (USERNAME + PASSWORD LOCAL VAULT ONLY) -->
+  <section id="auth-screen" class="hidden">
+    <div class="auth-card">
+      <div class="brand-mark">
+        <div class="brand-orb">N</div>
+        <div class="brand-title">NEON MONEY OS</div>
+      </div>
+
+      <div class="auth-toggle" role="tablist" aria-label="Vault authentication mode">
+        <button type="button" id="mode-signin-btn" class="active">Sign In</button>
+        <button type="button" id="mode-create-btn" class="">Create Vault</button>
+      </div>
+
+      <p id="auth-subtitle" class="auth-subtitle">Sign in with your username and password to open your local vault.</p>
+
+      <div id="auth-error" class="auth-error hidden"></div>
+
+      <form id="auth-form" autocomplete="on">
+        <div class="form-group">
+          <label for="auth-username">Username</label>
+          <input id="auth-username" type="text" autocomplete="username" placeholder="e.g. NeonRider" required="">
+        </div>
+        <div class="form-group">
+          <label for="auth-password">Password</label>
+          <input id="auth-password" type="password" autocomplete="current-password" placeholder="Enter your password (4+ chars)" required="">
+        </div>
+        <div id="confirm-wrap" class="form-group hidden">
+          <label for="auth-confirm">Confirm Password</label>
+          <input id="auth-confirm" type="password" autocomplete="new-password" placeholder="Re-enter your password">
+        </div>
+        <button id="auth-submit-btn" type="submit" class="btn btn-primary" style="width: 100%; margin-top: 6px;">Unlock Vault</button>
+      </form>
+
+      <div class="demo-row">
+        <button type="button" id="quick-demo-btn" class="btn btn-secondary btn-sm" style="width: 100%;">
+          Enter Demo Vault (NeonRider / neon123)
+        </button>
+      </div>
+
+      <p class="auth-note">
+        100% local logins stored in <code>localStorage</code> with salted SHA-256 password hashing. No email, no cloud sync.
+      </p>
+    </div>
+  </section>
+
+  <!-- MAIN APP -->
+  <main id="app-screen" class="">
+    <header class="topbar">
+      <div class="brand-mark">
+        <div class="brand-orb">N</div>
+        <div>
+          <div class="brand-title" style="font-size: 1.12rem;">NEON MONEY OS</div>
+          <div style="font-size: 0.75rem; color: var(--text-muted);">Week <span id="week-number-label">1</span> • 100% Manual Control</div>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <div class="user-chip">
+          <span class="dot-live"></span>
+          <span id="active-username">NeonRider</span>
+        </div>
+        <button id="open-week-modal-btn" class="btn btn-primary btn-sm">+ New Week (Custom £)</button>
+        <button id="export-html-btn" class="btn btn-secondary btn-sm">Export index.html</button>
+        <button id="logout-btn" class="btn btn-secondary btn-sm">Log Out</button>
+      </div>
+    </header>
+
+    <!-- NEON VAULT BANK CARD + CLEAN TOTAL MONEY EARNED -->
+    <section class="bank-layout">
+      <div id="virtual-card" class="virtual-card">
+        <div class="card-top">
+          <span class="card-bank-name">NEON VAULT BANK • VIRTUAL</span>
+          <span id="debt-badge" class="debt-badge">GOOD STANDING</span>
+        </div>
+        <div>
+          <div class="card-balance-label">Live Bank Balance (Debt Allowed)</div>
+          <div id="bank-balance" class="card-balance val-blue">£35.00</div>
+        </div>
+        <div class="card-footer">
+          <span id="card-holder">NEONRIDER</span>
+          <span>WEEK <span id="card-week">1</span></span>
+        </div>
+      </div>
+
+      <div class="panel" style="display: flex; flex-direction: column; justify-content: space-between; gap: 14px;">
+        <div class="quick-stats" style="margin-bottom: 0;">
+          <div class="mini-stat">
+            <div class="mini-stat-label">Savings Vault</div>
+            <div id="total-savings" class="mini-stat-val val-purple">£20.00</div>
+          </div>
+          <div class="mini-stat">
+            <div class="mini-stat-label">Total Net Worth</div>
+            <div id="net-worth" class="mini-stat-val val-green">£55.00</div>
+          </div>
+        </div>
+
+        <div class="earned-clean-box">
+          <div>
+            <div class="mini-stat-label" style="color: var(--neon-blue);">Total Money Earned</div>
+            <div id="total-earned-value" class="val-blue" style="font-size: 2rem; font-weight: 800; margin-top: 2px;">£55.00</div>
+          </div>
+          <div style="text-align: right; font-size: 0.8rem; color: var(--text-muted); line-height: 1.5;">
+            <div>All-time deposits</div>
+            <div id="total-spent-sub">Spent: £0.00</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MANUAL CONTROLS (NO AUTO-SPLIT) -->
+    <section class="action-grid">
+      <div class="panel">
+        <div class="section-title">
+          <span>Deposit Money (Custom)</span>
+          <span class="val-green" style="font-size: 0.82rem;">+ Bank &amp; Earned</span>
+        </div>
+        <form id="deposit-form">
+          <div class="form-group">
+            <label for="dep-desc">Description</label>
+            <input id="dep-desc" type="text" placeholder="e.g. Allowance, Birthday, Job" required="">
+          </div>
+          <div class="form-group">
+            <label for="dep-amount">Amount (£)</label>
+            <input id="dep-amount" type="number" step="0.01" min="0.01" placeholder="e.g. 20.00" required="">
+          </div>
+          <button type="submit" class="btn btn-green" style="width: 100%;">Deposit to Bank</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="section-title">
+          <span>Add Expense (Can Go In Debt)</span>
+          <span class="val-danger" style="font-size: 0.82rem;">- Bank</span>
+        </div>
+        <form id="expense-form">
+          <div class="form-group">
+            <label for="exp-desc">What did you spend on?</label>
+            <input id="exp-desc" type="text" placeholder="e.g. Snacks, Game, Cinema" required="">
+          </div>
+          <div class="form-group">
+            <label for="exp-amount">Amount (£)</label>
+            <input id="exp-amount" type="number" step="0.01" min="0.01" placeholder="e.g. 12.50" required="">
+          </div>
+          <button type="submit" class="btn btn-danger" style="width: 100%;">Spend from Bank</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="section-title">
+          <span>Manual Savings Transfer</span>
+          <span class="val-purple" style="font-size: 0.82rem;">Bank ⇄ Vault</span>
+        </div>
+        <form id="transfer-form">
+          <div class="form-group">
+            <label for="trf-direction">Direction</label>
+            <select id="trf-direction">
+              <option value="to_savings">Bank → Savings Vault</option>
+              <option value="to_bank">Savings Vault → Bank</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="trf-amount">Amount (£)</label>
+            <input id="trf-amount" type="number" step="0.01" min="0.01" placeholder="e.g. 5.00" required="">
+          </div>
+          <button type="submit" class="btn btn-primary" style="width: 100%;">Transfer Manually</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- TRANSACTION LOG & SAVINGS CHART -->
+    <section class="main-grid">
+      <div class="panel">
+        <div class="section-title">
+          <span>Bank Activity Log</span>
+          <span id="tx-count" style="font-size: 0.82rem; color: var(--text-muted);">2 entries</span>
+        </div>
+        <div id="tx-list" class="tx-list"><div class="tx-item"><div><div style="font-weight:600;">Starter Allowance</div><div class="tx-meta">Week 1</div></div><div style="display:flex; align-items:center; gap:10px;"><strong style="color:var(--neon-green);">+£55.00</strong><button class="btn btn-secondary btn-sm" onclick="deleteTx('tx_init_1')">Undo</button></div></div><div class="tx-item"><div><div style="font-weight:600;">Transfer to Savings Vault</div><div class="tx-meta">Week 1</div></div><div style="display:flex; align-items:center; gap:10px;"><strong style="color:#c084fc;">-£20.00</strong><button class="btn btn-secondary btn-sm" onclick="deleteTx('tx_init_2')">Undo</button></div></div></div>
+      </div>
+
+      <div class="panel">
+        <div class="section-title">
+          <span>Total Savings Over Weeks</span>
+          <span class="val-purple" style="font-size: 0.82rem;">Savings Vault (£)</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="savingsChart" width="957" height="510" style="display: block; box-sizing: border-box; height: 255px; width: 478px;"></canvas>
+          <div id="savingsChartFallback" class="chart-fallback hidden"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEPARATE SECTION: MY PURCHASE GOALS -->
+    <section class="goals-section">
+      <div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px;">
+        <div>
+          <span class="goals-badge">Wishlist Tracker • Separate from Bank Account</span>
+          <h2 style="font-size: 1.45rem; font-weight: 800;">My Purchase Goals</h2>
+          <p style="color: var(--text-muted); font-size: 0.9rem; margin-top: 4px;">
+            Track big items you want to buy with neon progress bars and auto-generated artwork.
+          </p>
+        </div>
+        <button id="open-goal-modal-btn" class="btn btn-primary">+ Add Purchase Goal</button>
+      </div>
+      <div id="goals-grid" class="goals-grid"><article class="goal-card "><div class="goal-img-wrap"><img src="data:image/svg+xml;charset=UTF-8,%0A%20%20%20%20%20%20%20%20%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%20320%22%3E%0A%20%20%20%20%20%20%20%20%20%20%3Cdefs%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%3ClinearGradient%20id%3D%22bg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23090c22%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23170f38%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%3CradialGradient%20id%3D%22g1%22%20cx%3D%2225%25%22%20cy%3D%2230%25%22%20r%3D%2255%25%22%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2300d4ff%22%20stop-opacity%3D%220.45%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2300d4ff%22%20stop-opacity%3D%220%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%3CradialGradient%20id%3D%22g2%22%20cx%3D%2280%25%22%20cy%3D%2275%25%22%20r%3D%2255%25%22%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%237c3aed%22%20stop-opacity%3D%220.5%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%237c3aed%22%20stop-opacity%3D%220%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%20%20%20%20%20%20%20%20%3C%2Fdefs%3E%0A%20%20%20%20%20%20%20%20%20%20%3Crect%20width%3D%22600%22%20height%3D%22320%22%20fill%3D%22url(%23bg)%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%3Crect%20width%3D%22600%22%20height%3D%22320%22%20fill%3D%22url(%23g1)%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%3Crect%20width%3D%22600%22%20height%3D%22320%22%20fill%3D%22url(%23g2)%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%3Ccircle%20cx%3D%22300%22%20cy%3D%22138%22%20r%3D%2264%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%20stroke%3D%22%2300d4ff%22%20stroke-opacity%3D%220.45%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%20%20%20%20%20%20%3Ctext%20x%3D%22300%22%20y%3D%22160%22%20font-size%3D%2268%22%20text-anchor%3D%22middle%22%20dominant-baseline%3D%22middle%22%3E%F0%9F%91%9F%3C%2Ftext%3E%0A%20%20%20%20%20%20%20%20%20%20%3Ctext%20x%3D%22300%22%20y%3D%22252%22%20font-family%3D%22-apple-system%2C%20BlinkMacSystemFont%2C%20sans-serif%22%20font-size%3D%2224%22%20font-weight%3D%22700%22%20fill%3D%22%23f1f5ff%22%20text-anchor%3D%22middle%22%3ENew%20Basketball%20Shoes%3C%2Ftext%3E%0A%20%20%20%20%20%20%20%20%3C%2Fsvg%3E" alt="New Basketball Shoes"><div class="goal-status-pill ">25% Saved</div></div><div class="goal-body"><div class="goal-name">New Basketball Shoes</div><div class="goal-stats"><div><div class="goal-stat-label">Target</div><div class="goal-stat-val">£80.00</div></div><div><div class="goal-stat-label">Saved</div><div class="goal-stat-val val-blue">£20.00</div></div><div><div class="goal-stat-label">Remaining</div><div class="goal-stat-val val-purple">£60.00</div></div></div><div><div style="display:flex; justify-content:space-between; font-size:0.8rem; color:var(--text-muted); margin-bottom:6px;"><span>Progress</span><span style="color:var(--neon-blue); font-weight:700;">25%</span></div><div class="progress-track"><div class="progress-fill " style="width: 25%;"></div></div></div><div class="goal-actions"><button class="btn btn-secondary btn-sm" style="flex:1;" onclick="editGoal('goal_basketball_shoes')">Edit</button><button class="btn btn-danger btn-sm" style="flex:1;" onclick="deleteGoal('goal_basketball_shoes')">Delete</button></div></div></article></div>
+    </section>
+  </main>
+
+  <!-- MODAL: START NEW WEEK -->
+  <div id="week-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 10px;">Start New Week</h3>
+      <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 16px;">
+        No auto-split! Enter whatever custom income you got this week (or £0 if you didn't receive any).
+      </p>
+      <form id="week-form">
+        <div class="form-group">
+          <label for="week-income-input">Custom Weekly Income (£)</label>
+          <input id="week-income-input" type="number" step="0.01" min="0" placeholder="e.g. 15, 25, 8, or 0" required="">
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="close-week-modal-btn" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Start Week</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT GOAL -->
+  <div id="goal-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3 id="goal-modal-title" style="font-size: 1.2rem; font-weight: 700; margin-bottom: 16px;">Add Purchase Goal</h3>
+      <form id="goal-form">
+        <input id="goal-id" type="hidden">
+        <div class="form-group">
+          <label for="goal-name-input">Item Name</label>
+          <input id="goal-name-input" type="text" placeholder="e.g. New Basketball Shoes" required="">
+        </div>
+        <div class="form-group">
+          <label for="goal-target-input">Target Price (£)</label>
+          <input id="goal-target-input" type="number" step="0.01" min="0.01" placeholder="80" required="">
+        </div>
+        <div class="form-group">
+          <label for="goal-saved-input">Already Saved (£)</label>
+          <input id="goal-saved-input" type="number" step="0.01" min="0" placeholder="20" required="">
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="close-goal-modal-btn" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Goal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module">
+    const USERS_KEY = "neon_money_os_local_users_v1";
+    const SESSION_KEY = "neon_money_os_active_user_v1";
+
+    function defaultVaultData(username = "NeonRider") {
+      return {
+        username,
+        currentWeek: 1,
+        bankBalance: 35,
+        savingsBalance: 20,
+        totalEarned: 55,
+        savingsHistory: [{ week: 1, totalSavings: 20 }],
+        transactions: [
+          { id: "tx_init_1", type: "deposit", desc: "Starter Allowance", amount: 55, week: 1 },
+          { id: "tx_init_2", type: "to_savings", desc: "Transfer to Savings Vault", amount: 20, week: 1 }
+        ],
+        goals: [
+          { id: "goal_basketball_shoes", name: "New Basketball Shoes", target: 80, saved: 20 }
+        ]
+      };
+    }
+
+    function normalizeUsername(raw) {
+      return String(raw || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+    }
+
+    function round2(n) {
+      return Math.round(Number(n || 0) * 100) / 100;
+    }
+
+    function money(val) {
+      const n = round2(val);
+      return (n < 0 ? "-£" : "£") + Math.abs(n).toFixed(2);
+    }
+
+    function escapeText(str) {
+      return String(str || "").replace(/[<>&"]/g, "");
+    }
+
+    function createSalt() {
+      const arr = new Uint8Array(12);
+      if (crypto && crypto.getRandomValues) {
+        crypto.getRandomValues(arr);
+      } else {
+        for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+      }
+      return Array.from(arr, b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function hashPassword(password, salt) {
+      const payload = `${salt}:${password}`;
+      if (crypto && crypto.subtle) {
+        const enc = new TextEncoder().encode(payload);
+        const buf = await crypto.subtle.digest("SHA-256", enc);
+        return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, "0")).join("");
+      }
+      let h = 2166136261;
+      for (let i = 0; i < payload.length; i++) {
+        h ^= payload.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(16);
+    }
+
+    function loadUsersMap() {
+      try {
+        const raw = localStorage.getItem(USERS_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === "object" ? parsed : {};
+      } catch (err) {
+        console.error("Failed to read users from localStorage:", err);
+        return {};
+      }
+    }
+
+    function saveUsersMap(map) {
+      try {
+        localStorage.setItem(USERS_KEY, JSON.stringify(map));
+      } catch (err) {
+        console.error("Failed to save users to localStorage:", err);
+        showToast("Storage full — could not save vault.");
+      }
+    }
+
+    let usersMap = loadUsersMap();
+    let activeUserKey = null;
+    let state = defaultVaultData("NeonRider");
+    let savingsChart = null;
+    let toastTimer = null;
+    let authMode = "signin";
+
+    function showToast(msg) {
+      let el = document.getElementById("neon-toast");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "neon-toast";
+        el.className = "toast";
+        document.body.appendChild(el);
+      }
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+    }
+
+    function persistActiveVault() {
+      if (!activeUserKey || !usersMap[activeUserKey]) return;
+      usersMap[activeUserKey].vault = { ...state };
+      saveUsersMap(usersMap);
+    }
+
+    function recordWeeklySavingsPoint() {
+      if (!Array.isArray(state.savingsHistory)) state.savingsHistory = [];
+      const idx = state.savingsHistory.findIndex(p => p.week === state.currentWeek);
+      if (idx !== -1) state.savingsHistory[idx].totalSavings = round2(state.savingsBalance);
+      else state.savingsHistory.push({ week: state.currentWeek, totalSavings: round2(state.savingsBalance) });
+    }
+
+    function getGoalArtworkDataUrl(itemName) {
+      const lower = (itemName || "").toLowerCase();
+      let emoji = "✨", c1 = "#00d4ff", c2 = "#a855f7";
+      if (lower.includes("shoe") || lower.includes("sneaker") || lower.includes("trainer") || lower.includes("basketball")) { emoji = "👟"; c1 = "#00d4ff"; c2 = "#7c3aed"; }
+      else if (lower.includes("phone") || lower.includes("iphone")) { emoji = "📱"; c1 = "#38bdf8"; c2 = "#ec4899"; }
+      else if (lower.includes("headphone") || lower.includes("airpod") || lower.includes("earbud") || lower.includes("audio")) { emoji = "🎧"; c1 = "#00f5d4"; c2 = "#8b5cf6"; }
+      else if (lower.includes("game") || lower.includes("ps5") || lower.includes("xbox") || lower.includes("switch") || lower.includes("console")) { emoji = "🎮"; c1 = "#22d3ee"; c2 = "#a855f7"; }
+      else if (lower.includes("laptop") || lower.includes("pc") || lower.includes("ipad") || lower.includes("computer")) { emoji = "💻"; c1 = "#3b82f6"; c2 = "#a855f7"; }
+      else if (lower.includes("watch")) { emoji = "⌚"; c1 = "#06b6d4"; c2 = "#c084fc"; }
+      else if (lower.includes("bike") || lower.includes("scooter")) { emoji = "🚲"; c1 = "#10f5a0"; c2 = "#00d4ff"; }
+      else if (lower.includes("ball")) { emoji = "🏀"; c1 = "#f97316"; c2 = "#a855f7"; }
+      else if (lower.includes("hoodie") || lower.includes("jacket") || lower.includes("clothes") || lower.includes("shirt")) { emoji = "🧥"; c1 = "#6366f1"; c2 = "#ec4899"; }
+
+      const safeTitle = escapeText(itemName).slice(0, 26);
+      const svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 320">
+          <defs>
+            <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#090c22"/>
+              <stop offset="100%" stop-color="#170f38"/>
+            </linearGradient>
+            <radialGradient id="g1" cx="25%" cy="30%" r="55%">
+              <stop offset="0%" stop-color="${c1}" stop-opacity="0.45"/>
+              <stop offset="100%" stop-color="${c1}" stop-opacity="0"/>
+            </radialGradient>
+            <radialGradient id="g2" cx="80%" cy="75%" r="55%">
+              <stop offset="0%" stop-color="${c2}" stop-opacity="0.5"/>
+              <stop offset="100%" stop-color="${c2}" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <rect width="600" height="320" fill="url(#bg)"/>
+          <rect width="600" height="320" fill="url(#g1)"/>
+          <rect width="600" height="320" fill="url(#g2)"/>
+          <circle cx="300" cy="138" r="64" fill="rgba(255,255,255,0.06)" stroke="${c1}" stroke-opacity="0.45" stroke-width="2"/>
+          <text x="300" y="160" font-size="68" text-anchor="middle" dominant-baseline="middle">${emoji}</text>
+          <text x="300" y="252" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="24" font-weight="700" fill="#f1f5ff" text-anchor="middle">${safeTitle}</text>
+        </svg>`;
+      return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
+    }
+
+    // AUTH UI
+    const authScreen = document.getElementById("auth-screen");
+    const appScreen = document.getElementById("app-screen");
+    const authForm = document.getElementById("auth-form");
+    const authSubtitle = document.getElementById("auth-subtitle");
+    const confirmWrap = document.getElementById("confirm-wrap");
+    const authSubmitBtn = document.getElementById("auth-submit-btn");
+    const authError = document.getElementById("auth-error");
+    const modeSigninBtn = document.getElementById("mode-signin-btn");
+    const modeCreateBtn = document.getElementById("mode-create-btn");
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      authError.classList.add("hidden");
+      modeSigninBtn.classList.toggle("active", mode === "signin");
+      modeCreateBtn.classList.toggle("active", mode === "create");
+      if (mode === "signin") {
+        authSubtitle.textContent = "Sign in with your username and password to open your local vault.";
+        confirmWrap.classList.add("hidden");
+        authSubmitBtn.textContent = "Unlock Vault";
+      } else {
+        authSubtitle.textContent = "Create a new local vault with a username and password. Saved only on this device.";
+        confirmWrap.classList.remove("hidden");
+        authSubmitBtn.textContent = "Create Vault";
+      }
+    }
+
+    modeSigninBtn.addEventListener("click", () => setAuthMode("signin"));
+    modeCreateBtn.addEventListener("click", () => setAuthMode("create"));
+
+    function showAuthError(msg) {
+      authError.textContent = msg;
+      authError.classList.remove("hidden");
+    }
+
+    async function enterVault(key, displayUsername) {
+      activeUserKey = key;
+      try { localStorage.setItem(SESSION_KEY, key); } catch (_) {}
+      const record = usersMap[key];
+      state = { ...defaultVaultData(displayUsername), ...(record?.vault || {}) };
+      state.username = record?.displayName || displayUsername || key;
+      authScreen.classList.add("hidden");
+      appScreen.classList.remove("hidden");
+      renderApp();
+    }
+
+    authForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      authError.classList.add("hidden");
+      const rawUsername = document.getElementById("auth-username").value.trim();
+      const key = normalizeUsername(rawUsername);
+      const password = document.getElementById("auth-password").value;
+      const confirm = document.getElementById("auth-confirm").value;
+
+      if (!key || key.length < 2) {
+        return showAuthError("Username must be at least 2 characters (letters, numbers, ._ -).");
+      }
+      if (password.length < 4) {
+        return showAuthError("Password must be at least 4 characters.");
+      }
+
+      authSubmitBtn.disabled = true;
+      try {
+        usersMap = loadUsersMap();
+        if (authMode === "create") {
+          if (password !== confirm) {
+            return showAuthError("Passwords do not match.");
+          }
+          if (usersMap[key]) {
+            return showAuthError("That username already exists. Switch to Sign In.");
+          }
+          const salt = createSalt();
+          const hash = await hashPassword(password, salt);
+          usersMap[key] = {
+            displayName: rawUsername,
+            salt,
+            hash,
+            vault: defaultVaultData(rawUsername)
+          };
+          saveUsersMap(usersMap);
+          await enterVault(key, rawUsername);
+          authForm.reset();
+          showToast(`Created local vault for ${rawUsername}.`);
+        } else {
+          const record = usersMap[key];
+          if (!record) {
+            return showAuthError("No local vault found for that username. Click Create Vault first.");
+          }
+          const hash = await hashPassword(password, record.salt);
+          if (hash !== record.hash) {
+            return showAuthError("Incorrect password.");
+          }
+          await enterVault(key, record.displayName || rawUsername);
+          authForm.reset();
+          showToast(`Welcome back, ${record.displayName || rawUsername}!`);
+        }
+      } finally {
+        authSubmitBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("quick-demo-btn").addEventListener("click", async () => {
+      authError.classList.add("hidden");
+      usersMap = loadUsersMap();
+      const key = "neonrider";
+      if (!usersMap[key]) {
+        const salt = createSalt();
+        const hash = await hashPassword("neon123", salt);
+        usersMap[key] = {
+          displayName: "NeonRider",
+          salt,
+          hash,
+          vault: defaultVaultData("NeonRider")
+        };
+        saveUsersMap(usersMap);
+      }
+      await enterVault(key, "NeonRider");
+      showToast("Opened NeonRider Vault.");
+    });
+
+    document.getElementById("logout-btn").addEventListener("click", () => {
+      persistActiveVault();
+      activeUserKey = null;
+      try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+      appScreen.classList.add("hidden");
+      authScreen.classList.remove("hidden");
+      setAuthMode("signin");
+      showToast("Logged out. Local vault saved.");
+    });
+
+    // EXPORT index.html
+    document.getElementById("export-html-btn").addEventListener("click", () => {
+      const html = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "index.html";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("Downloaded index.html!");
+    });
+
+    // NEW WEEK MODAL
+    const weekModal = document.getElementById("week-modal");
+    document.getElementById("open-week-modal-btn").addEventListener("click", () => {
+      document.getElementById("week-income-input").value = "";
+      weekModal.classList.remove("hidden");
+    });
+    document.getElementById("close-week-modal-btn").addEventListener("click", () => weekModal.classList.add("hidden"));
+    document.getElementById("week-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const amount = round2(parseFloat(document.getElementById("week-income-input").value));
+      if (isNaN(amount) || amount < 0) return;
+      state.currentWeek += 1;
+      if (amount > 0) {
+        state.bankBalance = round2(state.bankBalance + amount);
+        state.totalEarned = round2(state.totalEarned + amount);
+        state.transactions.unshift({ id: "tx_" + Date.now(), type: "deposit", desc: `Week ${state.currentWeek} Income`, amount, week: state.currentWeek });
+      }
+      recordWeeklySavingsPoint();
+      weekModal.classList.add("hidden");
+      renderApp();
+      persistActiveVault();
+      showToast(`Week ${state.currentWeek} started (+${money(amount)}).`);
+    });
+
+    // DEPOSIT
+    document.getElementById("deposit-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const desc = document.getElementById("dep-desc").value.trim();
+      const amount = round2(parseFloat(document.getElementById("dep-amount").value));
+      if (!desc || isNaN(amount) || amount <= 0) return;
+      state.bankBalance = round2(state.bankBalance + amount);
+      state.totalEarned = round2(state.totalEarned + amount);
+      state.transactions.unshift({ id: "tx_" + Date.now(), type: "deposit", desc, amount, week: state.currentWeek });
+      e.target.reset();
+      renderApp();
+      persistActiveVault();
+      showToast(`Deposited ${money(amount)}.`);
+    });
+
+    // EXPENSE
+    document.getElementById("expense-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const desc = document.getElementById("exp-desc").value.trim();
+      const amount = round2(parseFloat(document.getElementById("exp-amount").value));
+      if (!desc || isNaN(amount) || amount <= 0) return;
+      state.bankBalance = round2(state.bankBalance - amount);
+      state.transactions.unshift({ id: "tx_" + Date.now(), type: "expense", desc, amount, week: state.currentWeek });
+      e.target.reset();
+      renderApp();
+      persistActiveVault();
+      showToast(state.bankBalance < 0 ? `IN DEBT: ${money(state.bankBalance)}` : `Spent ${money(amount)}.`);
+    });
+
+    // TRANSFER
+    document.getElementById("transfer-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const dir = document.getElementById("trf-direction").value;
+      const amount = round2(parseFloat(document.getElementById("trf-amount").value));
+      if (isNaN(amount) || amount <= 0) return;
+      if (dir === "to_savings") {
+        state.bankBalance = round2(state.bankBalance - amount);
+        state.savingsBalance = round2(state.savingsBalance + amount);
+        state.transactions.unshift({ id: "tx_" + Date.now(), type: "to_savings", desc: "Transfer to Savings Vault", amount, week: state.currentWeek });
+        showToast(`Moved ${money(amount)} to Savings Vault.`);
+      } else {
+        if (amount > state.savingsBalance) { showToast("Not enough money in Savings Vault."); return; }
+        state.savingsBalance = round2(state.savingsBalance - amount);
+        state.bankBalance = round2(state.bankBalance + amount);
+        state.transactions.unshift({ id: "tx_" + Date.now(), type: "to_bank", desc: "Withdraw from Savings Vault", amount, week: state.currentWeek });
+        showToast(`Withdrew ${money(amount)} to Bank.`);
+      }
+      recordWeeklySavingsPoint();
+      e.target.reset();
+      renderApp();
+      persistActiveVault();
+    });
+
+    // UNDO TX
+    window.deleteTx = function(id) {
+      const tx = state.transactions.find(t => t.id === id);
+      if (!tx) return;
+      if (tx.type === "deposit") { state.bankBalance = round2(state.bankBalance - tx.amount); state.totalEarned = Math.max(0, round2(state.totalEarned - tx.amount)); }
+      else if (tx.type === "expense") { state.bankBalance = round2(state.bankBalance + tx.amount); }
+      else if (tx.type === "to_savings") { state.bankBalance = round2(state.bankBalance + tx.amount); state.savingsBalance = Math.max(0, round2(state.savingsBalance - tx.amount)); }
+      else if (tx.type === "to_bank") { state.bankBalance = round2(state.bankBalance - tx.amount); state.savingsBalance = round2(state.savingsBalance + tx.amount); }
+      state.transactions = state.transactions.filter(t => t.id !== id);
+      recordWeeklySavingsPoint();
+      renderApp();
+      persistActiveVault();
+      showToast("Transaction undone.");
+    };
+
+    // GOALS
+    const goalModal = document.getElementById("goal-modal");
+    const goalForm = document.getElementById("goal-form");
+    document.getElementById("open-goal-modal-btn").addEventListener("click", () => {
+      document.getElementById("goal-modal-title").textContent = "Add Purchase Goal";
+      document.getElementById("goal-id").value = "";
+      goalForm.reset();
+      goalModal.classList.remove("hidden");
+    });
+    document.getElementById("close-goal-modal-btn").addEventListener("click", () => goalModal.classList.add("hidden"));
+    window.editGoal = function(id) {
+      const g = state.goals.find(item => item.id === id);
+      if (!g) return;
+      document.getElementById("goal-modal-title").textContent = "Edit Purchase Goal";
+      document.getElementById("goal-id").value = g.id;
+      document.getElementById("goal-name-input").value = g.name;
+      document.getElementById("goal-target-input").value = g.target;
+      document.getElementById("goal-saved-input").value = g.saved;
+      goalModal.classList.remove("hidden");
+    };
+    window.deleteGoal = function(id) {
+      state.goals = state.goals.filter(g => g.id !== id);
+      renderGoals();
+      persistActiveVault();
+      showToast("Goal deleted.");
+    };
+    goalForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const id = document.getElementById("goal-id").value;
+      const name = document.getElementById("goal-name-input").value.trim();
+      const target = round2(parseFloat(document.getElementById("goal-target-input").value));
+      const saved = round2(parseFloat(document.getElementById("goal-saved-input").value));
+      if (!name || isNaN(target) || target <= 0 || isNaN(saved) || saved < 0) return;
+      if (id) {
+        const idx = state.goals.findIndex(g => g.id === id);
+        if (idx !== -1) state.goals[idx] = { id, name, target, saved };
+      } else {
+        state.goals.push({ id: "goal_" + Date.now(), name, target, saved });
+      }
+      goalModal.classList.add("hidden");
+      renderGoals();
+      persistActiveVault();
+      showToast("Purchase goal saved.");
+    });
+
+    function renderApp() {
+      const userLabel = state.username || "NeonRider";
+      document.getElementById("active-username").textContent = userLabel;
+      document.getElementById("card-holder").textContent = userLabel.toUpperCase();
+      document.getElementById("week-number-label").textContent = state.currentWeek;
+      document.getElementById("card-week").textContent = state.currentWeek;
+
+      const bal = round2(state.bankBalance);
+      const sav = round2(state.savingsBalance);
+      const net = round2(bal + sav);
+      const earned = round2(state.totalEarned);
+      const inDebt = bal < 0;
+
+      document.getElementById("virtual-card").classList.toggle("in-debt", inDebt);
+      const balEl = document.getElementById("bank-balance");
+      balEl.textContent = money(bal);
+      balEl.className = "card-balance " + (inDebt ? "val-danger" : "val-blue");
+      const badgeEl = document.getElementById("debt-badge");
+      badgeEl.textContent = inDebt ? "IN DEBT / OVERDRAFT" : "GOOD STANDING";
+      badgeEl.className = "debt-badge" + (inDebt ? " alert" : "");
+
+      document.getElementById("total-savings").textContent = money(sav);
+      const netEl = document.getElementById("net-worth");
+      netEl.textContent = money(net);
+      netEl.className = "mini-stat-val " + (net < 0 ? "val-danger" : "val-green");
+
+      const totalSpent = round2((state.transactions || []).filter(t => t.type === "expense").reduce((s, t) => s + Number(t.amount || 0), 0));
+      document.getElementById("total-earned-value").textContent = money(earned);
+      document.getElementById("total-spent-sub").textContent = `Spent: ${money(totalSpent)}`;
+
+      const txList = document.getElementById("tx-list");
+      const txs = state.transactions || [];
+      document.getElementById("tx-count").textContent = `${txs.length} entries`;
+      txList.innerHTML = txs.length === 0
+        ? `<div style="color:var(--text-muted); font-size:0.9rem; padding:16px; text-align:center;">No transactions yet. Deposit money or log an expense above.</div>`
+        : txs.map(tx => {
+            const isPlus = tx.type === "deposit" || tx.type === "to_bank";
+            const color = isPlus ? "var(--neon-green)" : (tx.type === "to_savings" ? "#c084fc" : "#ff8aa5");
+            return `<div class="tx-item"><div><div style="font-weight:600;">${escapeText(tx.desc)}</div><div class="tx-meta">Week ${tx.week}</div></div><div style="display:flex; align-items:center; gap:10px;"><strong style="color:${color};">${isPlus ? "+" : "-"}${money(tx.amount)}</strong><button class="btn btn-secondary btn-sm" onclick="deleteTx('${tx.id}')">Undo</button></div></div>`;
+          }).join("");
+
+      renderChart();
+      renderGoals();
+    }
+
+    function renderChart() {
+      const ctx = document.getElementById("savingsChart");
+      const fallback = document.getElementById("savingsChartFallback");
+      if (!ctx) return;
+
+      const sorted = [...(state.savingsHistory || [])].sort((a, b) => a.week - b.week);
+      const labels = sorted.map(p => `Wk ${p.week}`);
+      const values = sorted.map(p => round2(p.totalSavings ?? p.savings ?? 0));
+
+      if (typeof Chart === "undefined") {
+        ctx.classList.add("hidden");
+        fallback.classList.remove("hidden");
+        const maxVal = Math.max(1, ...values);
+        fallback.innerHTML = values.map((v, i) => {
+          const h = Math.max(8, Math.round((v / maxVal) * 100));
+          return `<div class="chart-bar-col"><div style="font-size:0.72rem;color:var(--text-muted);">£${v}</div><div class="chart-bar" style="height:${h}%;"></div><div style="font-size:0.74rem;color:var(--text-muted);">${labels[i]}</div></div>`;
+        }).join("");
+        return;
+      }
+
+      ctx.classList.remove("hidden");
+      fallback.classList.add("hidden");
+      if (savingsChart) savingsChart.destroy();
+      savingsChart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [{
+            label: "Total Savings (£)",
+            data: values,
+            borderColor: "#00d4ff",
+            backgroundColor: "rgba(168, 85, 247, 0.22)",
+            pointBackgroundColor: "#a855f7",
+            pointBorderColor: "#00d4ff",
+            pointRadius: 5,
+            borderWidth: 3,
+            tension: 0.35,
+            fill: true
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: "#93a3c8" }, grid: { color: "rgba(255,255,255,0.05)" } },
+            y: { beginAtZero: true, ticks: { color: "#93a3c8", callback: v => "£" + v }, grid: { color: "rgba(255,255,255,0.07)" } }
+          }
+        }
+      });
+    }
+
+    function renderGoals() {
+      const grid = document.getElementById("goals-grid");
+      const goals = state.goals || [];
+      if (goals.length === 0) {
+        grid.innerHTML = `<div style="color:var(--text-muted); padding:18px 0;">No purchase goals yet. Click <strong>+ Add Purchase Goal</strong> to create one.</div>`;
+        return;
+      }
+      grid.innerHTML = goals.map(g => {
+        const pct = Math.min(100, Math.round((g.saved / g.target) * 100));
+        const remaining = Math.max(0, g.target - g.saved);
+        const done = pct >= 100;
+        const safeName = escapeText(g.name);
+        return `<article class="goal-card ${done ? "goal-done" : ""}"><div class="goal-img-wrap"><img src="${getGoalArtworkDataUrl(g.name)}" alt="${safeName}" /><div class="goal-status-pill ${done ? "done" : ""}">${done ? "100% READY!" : `${pct}% Saved`}</div></div><div class="goal-body"><div class="goal-name">${safeName}</div><div class="goal-stats"><div><div class="goal-stat-label">Target</div><div class="goal-stat-val">${money(g.target)}</div></div><div><div class="goal-stat-label">Saved</div><div class="goal-stat-val val-blue">${money(g.saved)}</div></div><div><div class="goal-stat-label">Remaining</div><div class="goal-stat-val ${done ? "val-green" : "val-purple"}">${money(remaining)}</div></div></div><div><div style="display:flex; justify-content:space-between; font-size:0.8rem; color:var(--text-muted); margin-bottom:6px;"><span>Progress</span><span style="color:${done ? "var(--neon-green)" : "var(--neon-blue)"}; font-weight:700;">${pct}%</span></div><div class="progress-track"><div class="progress-fill ${done ? "complete" : ""}" style="width: ${pct}%;"></div></div></div><div class="goal-actions"><button class="btn btn-secondary btn-sm" style="flex:1;" onclick="editGoal('${g.id}')">Edit</button><button class="btn btn-danger btn-sm" style="flex:1;" onclick="deleteGoal('${g.id}')">Delete</button></div></div></article>`;
+      }).join("");
+    }
+
+    // Restore active local session if present
+    try {
+      const savedSession = localStorage.getItem(SESSION_KEY);
+      if (savedSession && usersMap[savedSession]) {
+        enterVault(savedSession, usersMap[savedSession].displayName || savedSession);
+      }
+    } catch (_) {}
+  </script>
+
+<div id="neon-toast" class="toast">Opened NeonRider Vault.</div></body></html>
